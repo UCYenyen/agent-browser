@@ -245,8 +245,6 @@ async fn run_chat_turn(
     let url = format!("{}/v1/chat/completions", gateway_url);
     let client = chat::http_client();
 
-    let total_deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(300);
-    let tool_timeout = std::time::Duration::from_secs(60);
     let was_open = crate::connection::daemon_ready(session);
 
     let mut all_text = String::new();
@@ -254,21 +252,6 @@ async fn run_chat_turn(
     let mut had_text = false;
 
     for _step in 0..50 {
-        if tokio::time::Instant::now() >= total_deadline {
-            if json_mode {
-                println!(
-                    "{}",
-                    json!({"success": false, "error": "Chat session timed out (5 minute limit)."})
-                );
-            } else {
-                eprintln!(
-                    "\n{} Chat session timed out (5 minute limit).",
-                    color::error_indicator()
-                );
-            }
-            return false;
-        }
-
         let gateway_body = json!({
             "model": model,
             "messages": openai_messages,
@@ -373,15 +356,7 @@ async fn run_chat_turn(
                 eprintln!("{}", color::dim(&format!("> {}", command)));
             }
 
-            let result = match tokio::time::timeout(
-                tool_timeout,
-                chat::execute_chat_tool(session, command, was_open),
-            )
-            .await
-            {
-                Ok(r) => r,
-                Err(_) => "Tool execution timed out after 60 seconds.".to_string(),
-            };
+            let result = chat::execute_chat_tool(session, command, was_open).await;
 
             if !json_mode && verbosity == Verbosity::Verbose {
                 for line in result.lines() {

@@ -910,20 +910,9 @@ pub(super) async fn handle_chat_request(stream: &mut tokio::net::TcpStream, body
         let _ = stream.write_all(ev.as_bytes()).await;
     }
 
-    let total_deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(300);
-    const TOOL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
     let was_open = crate::connection::daemon_ready(&session);
 
     for _step in 0..50 {
-        if tokio::time::Instant::now() >= total_deadline {
-            let ev = format!(
-                "data: {}\n\n",
-                json!({"type":"error","errorText":"Chat session timed out (5 minute limit)."})
-            );
-            let _ = stream.write_all(ev.as_bytes()).await;
-            break;
-        }
-
         let step_ev = "data: {\"type\":\"start-step\"}\n\n";
         if stream.write_all(step_ev.as_bytes()).await.is_err() {
             return;
@@ -995,15 +984,7 @@ pub(super) async fn handle_chat_request(stream: &mut tokio::net::TcpStream, body
                 return;
             }
 
-            let result = match tokio::time::timeout(
-                TOOL_TIMEOUT,
-                execute_chat_tool(&session, command, was_open),
-            )
-            .await
-            {
-                Ok(r) => r,
-                Err(_) => "Tool execution timed out after 60 seconds.".to_string(),
-            };
+            let result = execute_chat_tool(&session, command, was_open).await;
 
             let frontend_output = enrich_tool_output(&result);
             let ev = format!(
